@@ -2,6 +2,7 @@
 import gzip
 import io
 import json
+import os
 import threading
 import time
 from datetime import date, timedelta
@@ -106,14 +107,28 @@ def load_instruments() -> pd.DataFrame:
 
 def load_nifty200_list(local_path: str = "data/nifty200.csv") -> pd.DataFrame:
     """Fetch the NIFTY 200 constituents from NSE; fall back to the local CSV."""
+    df = None
     try:
         r = requests.get(NIFTY200_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
         r.raise_for_status()
         df = pd.read_csv(io.StringIO(r.text))
-        df.to_csv(local_path, index=False)
     except Exception:
-        df = pd.read_csv(local_path)
-    return df
+        pass
+
+    if df is not None:
+        try:  # caching is optional - never let it break the app
+            os.makedirs(os.path.dirname(local_path) or ".", exist_ok=True)
+            df.to_csv(local_path, index=False)
+        except OSError:
+            pass
+        return df
+
+    if os.path.exists(local_path):
+        return pd.read_csv(local_path)
+    raise RuntimeError(
+        "Could not download the NIFTY 200 list from NSE and no local copy found. "
+        "Add data/nifty200.csv (columns: Symbol, ISIN Code) to the repo."
+    )
 
 
 def build_universe(constituents: pd.DataFrame) -> pd.DataFrame:
