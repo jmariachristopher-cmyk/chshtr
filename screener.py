@@ -66,6 +66,10 @@ def build_daily(daily_hist: pd.DataFrame, m15: pd.DataFrame) -> pd.DataFrame:
 def evaluate(symbol: str, daily_hist: pd.DataFrame, m15: pd.DataFrame, p: Params):
     if daily_hist is None or m15 is None or daily_hist.empty or m15.empty:
         return None
+    daily_hist = daily_hist.copy()
+    m15 = m15.copy()
+    daily_hist["ts"] = pd.to_datetime(daily_hist["ts"], utc=True).dt.tz_convert("Asia/Kolkata")
+    m15["ts"] = pd.to_datetime(m15["ts"], utc=True).dt.tz_convert("Asia/Kolkata")
     daily = build_daily(daily_hist, m15)
     if len(daily) < p.rsi_period + 2 or len(m15) < p.ema_period:
         return None

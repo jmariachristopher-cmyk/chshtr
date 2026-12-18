@@ -65,7 +65,7 @@ class UpstoxClient:
             return pd.DataFrame(columns=["ts", "open", "high", "low", "close", "volume"])
         df = pd.DataFrame([c[:6] for c in candles],
                           columns=["ts", "open", "high", "low", "close", "volume"])
-        df["ts"] = pd.to_datetime(df["ts"])
+        df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert("Asia/Kolkata")
         return df.sort_values("ts").reset_index(drop=True)
 
     def historical(self, key: str, unit: str, interval: int, from_d: date, to_d: date) -> pd.DataFrame:
@@ -89,9 +89,11 @@ class UpstoxClient:
         today = date.today()
         hist = self.historical(key, "minutes", 15, today - timedelta(days=lookback_days), today)
         intra = self.intraday(key, "minutes", 15)
-        df = pd.concat([hist, intra], ignore_index=True)
-        if df.empty:
-            return df
+        frames = [f for f in (hist, intra) if f is not None and not f.empty]
+        if not frames:
+            return pd.DataFrame(columns=["ts", "open", "high", "low", "close", "volume"])
+        df = pd.concat(frames, ignore_index=True)
+        df["ts"] = pd.to_datetime(df["ts"], utc=True).dt.tz_convert("Asia/Kolkata")
         return df.drop_duplicates("ts", keep="last").sort_values("ts").reset_index(drop=True)
 
     def candles_daily(self, key: str, lookback_days: int = 160) -> pd.DataFrame:
