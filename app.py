@@ -74,7 +74,7 @@ if st.button("🔍 Run screener", type="primary"):
                 st.error(str(e))
                 st.stop()
             except Exception as e:  # keep going on per-symbol errors
-                errors.append((futs[f], str(e)))
+                errors.append((futs[f], f"{type(e).__name__}: {e}"))
             bar.progress(i / len(futs), text=f"Scanned {i}/{len(futs)}")
     bar.empty()
     st.session_state["results"] = pd.DataFrame(rows)
@@ -100,6 +100,13 @@ if df is not None:
 
         st.download_button("Download matches CSV", hits[show_cols].to_csv(index=False),
                            "screener_matches.csv", "text/csv")
-    if st.session_state.get("errors"):
-        with st.expander(f"Errors ({len(st.session_state['errors'])})"):
-            st.write(st.session_state["errors"])
+    errs = st.session_state.get("errors")
+    if errs:
+        edf = pd.DataFrame(errs, columns=["Symbol", "Error"])
+        st.error(f"{len(edf)} stocks failed. Most common errors:")
+        summary = (edf.assign(Error=edf["Error"].str.replace(r"NSE_EQ%7C\w+", "<key>", regex=True))
+                   .groupby("Error").size().reset_index(name="Count")
+                   .sort_values("Count", ascending=False))
+        st.dataframe(summary, use_container_width=True, hide_index=True)
+        with st.expander("All errors"):
+            st.dataframe(edf, use_container_width=True, hide_index=True)

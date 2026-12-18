@@ -48,20 +48,23 @@ class UpstoxClient:
             if r.status_code == 429:
                 time.sleep(1.5 * (attempt + 1))
                 continue
-            if r.status_code == 401:
+            if r.status_code in (401,):
                 raise PermissionError("Upstox token invalid/expired (401). Generate a fresh access token.")
-            r.raise_for_status()
-            return r.json()
+            if not r.ok:
+                raise RuntimeError(f"HTTP {r.status_code} for {path.split('?')[0]} -> {r.text[:300]}")
+            try:
+                return r.json()
+            except ValueError:
+                raise RuntimeError(f"Non-JSON response ({r.status_code}): {r.text[:200]}")
         raise RuntimeError("Upstox rate limit hit repeatedly (429)")
 
     @staticmethod
     def _to_df(payload: dict) -> pd.DataFrame:
         candles = (payload.get("data") or {}).get("candles") or []
-        df = pd.DataFrame(
-            candles, columns=["ts", "open", "high", "low", "close", "volume", "oi"]
-        )
-        if df.empty:
-            return df
+        if not candles:
+            return pd.DataFrame(columns=["ts", "open", "high", "low", "close", "volume"])
+        df = pd.DataFrame([c[:6] for c in candles],
+                          columns=["ts", "open", "high", "low", "close", "volume"])
         df["ts"] = pd.to_datetime(df["ts"])
         return df.sort_values("ts").reset_index(drop=True)
 
@@ -77,7 +80,9 @@ class UpstoxClient:
         path = f"/v3/historical-candle/intraday/{quote(key, safe='')}/{unit}/{interval}"
         try:
             return self._to_df(self._get(path))
-        except requests.HTTPError:
+        except RuntimeError as e:
+            if "HTTP 401" in str(e):
+                raise
             return pd.DataFrame()
 
     def candles_15m(self, key: str, lookback_days: int = 10) -> pd.DataFrame:
